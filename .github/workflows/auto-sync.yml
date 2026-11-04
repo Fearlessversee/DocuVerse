@@ -1,0 +1,48 @@
+name: Auto-Sync with virajverse/DocuVerse
+
+on:
+  schedule:
+    - cron: '0 * * * *'  # Automatically checks and syncs every hour
+  workflow_dispatch:     # Allows manual 1-click sync anytime from Actions tab
+  repository_dispatch:   # Allows instant sync via Webhook trigger
+    types: [upstream_update, sync]
+
+jobs:
+  sync-from-upstream:
+    name: Sync latest commits from virajverse
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Fearlessversee/DocuVerse
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git Ident
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch and Merge from virajverse/DocuVerse
+        run: |
+          git remote add upstream https://github.com/virajverse/DocuVerse.git || true
+          git fetch upstream main
+          echo "Comparing branches..."
+          BEHIND_COUNT=$(git rev-list --count HEAD..upstream/main)
+          echo "Commits behind upstream: $BEHIND_COUNT"
+          if [ "$BEHIND_COUNT" -gt 0 ]; then
+            echo "Merging upstream changes..."
+            git merge upstream/main --no-edit -m "chore(sync): auto-sync latest updates from virajverse/DocuVerse" || {
+              echo "Resolving workflow conflict with ours strategy"
+              git checkout --ours .github/workflows/auto-sync.yml || true
+              git add .github/workflows/auto-sync.yml || true
+              git commit -m "chore(sync): preserve sync workflow during upstream merge" || true
+            }
+            git push origin main
+            echo "Successfully synced and pushed to Fearlessversee/DocuVerse!"
+          else
+            echo "Fearlessversee/DocuVerse is already up to date with virajverse/DocuVerse!"
+          fi
