@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="DocuVerse by virajverse — High-performance, zero-backend Markdown and interactive Mermaid architecture documentation showcase with deep pan, zoom, and fullscreen lightbox.">
   <meta name="author" content="virajverse">
@@ -59,7 +59,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=2.6">
+  <link rel="stylesheet" href="assets/styles.css?v=2.7">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css" id="code-theme-light">
   <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/marked-footnote@1.4.0/dist/index.umd.js"></script>
@@ -67,9 +67,12 @@
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.6.0/dist/mermaid.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
-  <script defer src="assets/app.js?v=2.6"></script>
+  <script defer src="assets/app.js?v=2.7"></script>
 </head>
 <body>
+  <!-- Top Real-time Reading Progress Bar -->
+  <div class="global-progress-bar" id="global-progress-bar"></div>
+
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Document navigation">
       <a class="brand" href="./" aria-label="DocuVerse home">
@@ -78,6 +81,16 @@
       </a>
       <div class="side-label">LIBRARY</div>
       <nav class="document-list" id="document-list" aria-label="Documents"></nav>
+
+      <!-- Mobile On-This-Page Table of Contents inside Sidebar -->
+      <div class="sidebar-toc-section" id="sidebar-toc-section" hidden>
+        <div class="side-subgroup-label">
+          <span>ON THIS PAGE</span>
+          <span class="side-badge" id="sidebar-toc-count">0</span>
+        </div>
+        <nav class="sidebar-toc-list" id="sidebar-toc-list"></nav>
+      </div>
+
       <div class="sidebar-spacer"></div>
       <button class="sidebar-install-btn" id="sidebar-install-btn" hidden type="button"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install App</button>
       <!-- Sidebar Account Box (Mobile & Desktop) -->
@@ -100,31 +113,49 @@
     <main class="main-area">
       <header class="topbar">
         <button class="icon-button mobile-menu" id="menu-toggle" aria-label="Open navigation" title="Open navigation">☰</button>
-        <div class="breadcrumbs"><span>Library</span><span class="crumb-separator">/</span><strong id="crumb-title">DocuVerse Guide</strong></div>
+        <div class="breadcrumbs"><span class="crumb-root">Library</span><span class="crumb-separator">/</span><strong id="crumb-title">DocuVerse Guide</strong></div>
         <div class="top-actions">
-          <button class="pwa-install-btn" id="pwa-install-btn" hidden type="button" title="Install DocuVerse App on mobile or desktop"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Install App</button>
-          <button class="open-doc-topbar-btn" id="open-doc-topbar" title="Open any Markdown from URL or GitHub"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Open URL</button>
+          <button class="pwa-install-btn" id="pwa-install-btn" hidden type="button" title="Install DocuVerse App on mobile or desktop"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span class="btn-text">Install App</span></button>
+          <button class="open-doc-topbar-btn" id="open-doc-topbar" title="Open any Markdown from URL or GitHub"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> <span class="btn-text">Open URL</span></button>
           
           <!-- Sign In / Profile Trigger in Topbar -->
           <button class="auth-topbar-btn" id="auth-signin-btn" title="Sign In or Create Account">
             <svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            Sign In
+            <span class="btn-text">Sign In</span>
           </button>
           <button class="user-pill-btn" id="user-profile-btn" hidden title="Open Account Profile">
             <span class="user-avatar-dot"></span>
             <span id="user-display-name">Account</span>
           </button>
 
-          <label class="search-box" for="doc-search"><span class="search-icon">⌕</span><input id="doc-search" type="search" placeholder="Find in document…" autocomplete="off"><kbd>Ctrl K</kbd></label>
+          <!-- Search Box (Desktop Inline + Mobile Accessible Bar) -->
+          <div class="search-box-wrap" id="search-box-wrap">
+            <button type="button" class="mobile-search-toggle" id="mobile-search-toggle" aria-label="Search in document" title="Search document">
+              <span class="search-icon">⌕</span>
+            </button>
+            <div class="search-bar-inner" id="search-bar-inner">
+              <span class="search-icon">⌕</span>
+              <input id="doc-search" type="search" placeholder="Find in document…" autocomplete="off" aria-label="Find in document">
+              <kbd>Ctrl K</kbd>
+              <button type="button" class="search-clear-btn" id="search-clear-btn" aria-label="Clear search" title="Clear search" hidden>✕</button>
+              <button type="button" class="search-close-mobile-btn" id="search-close-mobile" aria-label="Close search" title="Close search">✕</button>
+            </div>
+          </div>
         </div>
       </header>
 
       <section class="document-toolbar" aria-label="Document actions">
-        <div class="doc-meta"><span class="file-pill"><span class="file-dot"></span> MARKDOWN</span><span id="file-size-badge" class="meta-size">— KB</span></div>
+        <div class="doc-meta">
+          <span class="file-pill"><span class="file-dot"></span> MARKDOWN</span>
+          <span id="file-size-badge" class="meta-size">— KB</span>
+          <button type="button" class="mobile-toc-trigger-btn" id="mobile-toc-trigger" title="Jump to section on this page">
+            <svg class="btn-svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span>Sections</span>
+          </button>
+        </div>
         <div class="toolbar-actions">
-          
-          <button class="secondary-button" id="download-button" title="Download Markdown file"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download</button>
-          <button class="primary-button" id="copy-link-button" title="Share document link"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Share Link</button>
+          <button class="secondary-button" id="download-button" title="Download Markdown file"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span class="action-btn-text">Download</span></button>
+          <button class="primary-button" id="copy-link-button" title="Share document link"><svg class="btn-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> <span class="action-btn-text">Share Link</span></button>
         </div>
       </section>
 
@@ -471,5 +502,10 @@
       </div>
     </div>
   </div>
+
+  <!-- Floating Mobile/Desktop Back to Top Button -->
+  <button class="back-to-top-btn" id="back-to-top" aria-label="Back to top" title="Back to top" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+  </button>
 </body>
 </html>
