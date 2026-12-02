@@ -1202,24 +1202,33 @@
       window.mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",
-        theme: "default",
+        theme: "base",
+        markdownAutoWrap: false,
         themeVariables: {
           fontFamily: "'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif",
           fontSize: "13px",
-          primaryColor: "#eef2ff",
-          primaryTextColor: "#1e1b4b",
-          primaryBorderColor: "#818cf8",
+          primaryColor: "#f8fafc",
+          primaryTextColor: "#0f172a",
+          primaryBorderColor: "#cbd5e1",
           lineColor: "#64748b",
-          secondaryColor: "#f8fafc",
+          secondaryColor: "#f1f5f9",
           tertiaryColor: "#ffffff",
           clusterBkg: "#f8fafc",
           clusterBorder: "#cbd5e1",
-          edgeLabelBackground: "#ffffff",
-          nodeBorder: "#818cf8",
-          mainBkg: "#f0f4ff"
+          edgeLabelBackground: "#f8fafc",
+          nodeBorder: "#cbd5e1",
+          mainBkg: "#f8fafc",
+          textColor: "#0f172a"
         },
-        flowchart: { htmlLabels: true, curve: "basis", padding: 20 },
-        sequence: { useMaxWidth: true }
+        flowchart: {
+          htmlLabels: true,
+          useMaxWidth: false,
+          curve: "stepAfter",
+          padding: 18,
+          nodeSpacing: 44,
+          rankSpacing: 52
+        },
+        sequence: { useMaxWidth: false }
       });
 
       const mermaidNodes = [...article.querySelectorAll(".mermaid")];
