@@ -1222,13 +1222,14 @@
         },
         flowchart: {
           htmlLabels: true,
-          useMaxWidth: false,
+          useMaxWidth: true,
+          wrappingWidth: 600,
           curve: "stepAfter",
           padding: 18,
           nodeSpacing: 44,
           rankSpacing: 52
         },
-        sequence: { useMaxWidth: false }
+        sequence: { useMaxWidth: true }
       });
 
       const mermaidNodes = [...article.querySelectorAll(".mermaid")];
