@@ -1081,13 +1081,14 @@ kbd {
 
 .mermaid-canvas .mermaid {
   display: inline-block;
-  width: 100%;
+  min-width: 100%;
+  width: auto;
   margin: 0 auto;
   text-align: center;
 }
 
 .mermaid-canvas svg {
-  max-width: 100% !important;
+  max-width: none !important;
   height: auto !important;
   display: block;
   margin: 0 auto;
