@@ -1007,9 +1007,31 @@
     return "ARCHITECTURE DIAGRAM";
   }
 
+  function sanitizeMermaidLabelContent(content) {
+    if (!content) return content;
+    return content
+      // 1. Ordered lists: "1. Step" or "1) Step" -> insert zero-width space before . or )
+      //    so CommonMark/marked parses it as a paragraph instead of a 'list' token,
+      //    while rendering identically on screen.
+      .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*(\d+)([.)])(\s+)/gi, '$1$2\u200B$3$4')
+      // 2. Unordered lists: "- Item", "* Item", "+ Item" -> "• Item"
+      .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*[-*+]\s+/gi, '$1• ')
+      // 3. Headings inside labels: "# Title", "## Title" -> "#\u200B Title"
+      .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*(#{1,6})\s+/gi, '$1$2\u200B ')
+      // 4. Blockquotes inside labels: "> 180 chars" -> "\u200B> 180 chars"
+      .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*>\s+/gi, '$1\u200B> ')
+      // 5. Horizontal rules inside labels: "---" / "***" / "___" on a line
+      .replace(/(^|\\n|[\r\n`]|<br\s*\/?>)\s*(-{3,}|\*{3,}|_{3,})(?=\s*(?:$|\\n|[\r\n`]|<br\s*\/?>))/gi, (m, p1, rule) => p1 + rule[0] + '\u200B' + rule.slice(1))
+      // 6. Collapse 4+ leading spaces on continuation lines inside labels (prevents indented 'code' block token)
+      .replace(/([\r\n]|<br\s*\/?>)[ \t]{4,}/gi, '$1  ');
+  }
+
   function sanitizeMermaidSource(rawText) {
     if (!rawText) return "";
-    let text = rawText.trim();
+    let text = rawText.trim()
+      // Normalize smart quotes that break Mermaid parsers
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'");
 
     // 1. Sequence diagrams syntax healing
     if (/^\s*sequenceDiagram\b/m.test(text)) {
@@ -1043,38 +1065,53 @@
       }).join('\n');
     }
 
-    // 2. Mermaid v11 Markdown Node Label Healing ("Unsupported markdown: list / heading")
-    // In Mermaid 11+, any node label containing Markdown list syntax ('1. ', '- ', '* ')
-    // crashes the renderer into 'Unsupported markdown: list' because Mermaid's marked lexer
-    // creates block list tokens that its SVG node renderer does not support.
-    const sanitizeLabelContent = (content) => {
-      return content
-        // Numbered steps: 1. Step -> 1) Step (after start, newline, \n, <br>, backtick, quote, brackets, pipe)
-        .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*(\d+)\.\s+/gi, '$1$2) ')
-        // Bullet points: - Step or * Step or + Step -> • Step
-        .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*[-*+]\s+/gi, '$1• ')
-        // Markdown headings inside node labels: ## Title -> Title
-        .replace(/(^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*#{1,6}\s+/gi, '$1');
-    };
-
-    // A. Quoted labels: ["..."], ("..."), {"..."}, (["..."]), [/"..."/], etc.
-    text = text.replace(/(["'`])([\s\S]*?)\1/g, (match, quote, content) => {
-      if (/(?:^|\\n|[\r\n`>\[\({|]|<br\s*\/?>)\s*(?:\d+\.|[-*+]|#{1,6})\s+/i.test(content)) {
-        return quote + sanitizeLabelContent(content) + quote;
-      }
-      return match;
+    // 2. Mermaid v11 Markdown Node Label Healing ("Unsupported markdown: list / heading / blockquote / code")
+    // A. Double-quoted labels: "...", "`...`" (do NOT match single quotes ' to avoid apostrophe bugs like User's)
+    text = text.replace(/"([\s\S]*?)"/g, (match, content) => {
+      return '"' + sanitizeMermaidLabelContent(content) + '"';
     });
 
-    // B. Pipe labels on transitions: |1. Transition|
-    text = text.replace(/(\|[^|\r\n]+\|)/g, (match) => {
-      return sanitizeLabelContent(match);
+    // B. Pipe edge labels: |...|
+    text = text.replace(/\|([^|\r\n]+)\|/g, (match, content) => {
+      return '|' + sanitizeMermaidLabelContent(content) + '|';
     });
 
-    // C. Unquoted labels in brackets: [...], (...), {...}
-    text = text.replace(/(\[[^\[\]]+\]|\([^()]+\)|\{[^{}]+\})/g, (match) => {
-      return sanitizeLabelContent(match);
+    // C. Unquoted bracket/paren/brace labels: match [...] first, then (...), {...}
+    text = text.replace(/\[[^\[\]\r\n]+\]/g, (match) => {
+      if (/^\[\s*"/.test(match)) return match;
+      return sanitizeMermaidLabelContent(match);
+    });
+    text = text.replace(/(\([^()\r\n]+\)|\{[^{}\r\n]+\})/g, (match) => {
+      if (/^[\({]\s*"/.test(match)) return match;
+      return sanitizeMermaidLabelContent(match);
     });
 
+    // D. Subgraph titles without brackets: subgraph 1. Title
+    text = text.replace(/^(\s*subgraph\s+)(.+)$/gm, (match, prefix, title) => {
+      if (title.includes('[') || title.includes('"')) return match;
+      return prefix + sanitizeMermaidLabelContent(title);
+    });
+
+    return text;
+  }
+
+  // Second-pass aggressive syntax healer used only when a diagram fails initial rendering
+  function aggressiveHealMermaid(rawText) {
+    let text = sanitizeMermaidSource(rawText);
+    if (/^\s*(?:flowchart|graph)\b/m.test(text)) {
+      // Auto-quote unquoted [...] labels that contain special chars like (), :, /, @, &, <, >, ;
+      text = text.replace(/(\b[A-Za-z0-9_-]+)\[([^\[\]"\r\n]+)\]/g, (match, id, inner) => {
+        // Skip special Mermaid shapes: [(...)], [[...]], [/.../], [\...\]
+        if (/^[(\[\/\\]/.test(inner) || /[)\]\/\\]$/.test(inner)) return match;
+        if (/[():\/@&<>;,#]/.test(inner)) {
+          return id + '["' + sanitizeMermaidLabelContent(inner.trim()) + '"]';
+        }
+        return match;
+      });
+      // Replace bare reserved 'end' node IDs (e.g. "A --> end[Done]" or "end --> B") without touching block "end"
+      text = text.replace(/(-->|---|-.->|==>)\s*\bend\b/g, '$1 EndNode');
+      text = text.replace(/^(\s*)end(\s*(?:\[|\(|\{|-->|---|-.->|==>))/gm, '$1EndNode$2');
+    }
     return text;
   }
 
@@ -1185,10 +1222,28 @@
         sequence: { useMaxWidth: true }
       });
 
-      try {
-        await window.mermaid.run({ nodes: [...article.querySelectorAll(".mermaid")] });
-      } catch (error) {
-        console.warn("Mermaid rendering issue:", error);
+      const mermaidNodes = [...article.querySelectorAll(".mermaid")];
+      for (const node of mermaidNodes) {
+        try {
+          await window.mermaid.run({ nodes: [node] });
+        } catch (firstError) {
+          // Retry once with aggressive syntax healing if initial render failed
+          const wrap = node.closest(".mermaid-wrap");
+          const rawSrc = wrap ? (wrap.dataset.rawSource || "") : "";
+          const healed = aggressiveHealMermaid(rawSrc);
+          if (healed && healed !== node.textContent) {
+            try {
+              node.removeAttribute("data-processed");
+              node.textContent = healed;
+              await window.mermaid.run({ nodes: [node] });
+              continue;
+            } catch (retryError) {
+              console.warn("Mermaid retry rendering issue:", retryError);
+            }
+          } else {
+            console.warn("Mermaid rendering issue:", firstError);
+          }
+        }
       }
 
       // Attach pan & zoom or display clean syntax error card
